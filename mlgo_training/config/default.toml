@@ -1,0 +1,73 @@
+# =============================================================
+# MLGO training pipeline - configuration
+# Copy this file, edit, and pass with:  ./run.sh -c my.toml <cmd>
+# Only override what differs from defaults; JSON configs are also
+# accepted (convenient for programmatic callers / tuning agents).
+# =============================================================
+
+[env]
+# Root of the mlgo_env checkout. clang / llvm-size / llvm-objcopy and the
+# ml-compiler-opt sources are derived from it (build/llvm/bin/...,
+# third_party/ml-compiler-opt). Override individual paths if needed:
+#   clang_path / llvm_size_path / llvm_objcopy_path / mlgo_src
+mlgo_env_root = "/home/toolchain/Desktop/mlgo_env"
+
+[workspace]
+# All artifacts/state/run records live here (relative to this config file).
+root = "../workspace"
+
+[problem]
+type = "inlining"            # v1 supports inlining (-Oz size) only
+
+[input]
+# mode = "build":  provide compile_commands.json from a project built with
+#                  clang + `-Xclang -fembed-bitcode=all`; the pipeline runs
+#                  extract_ir to produce the corpus.
+# mode = "corpus": provide a ready-made corpus directory (skips extract).
+mode = "build"
+compile_commands = ""        # e.g. "/path/to/out/compile_commands.json"
+obj_base_dir = ""            # base dir for relative object paths (optional)
+corpus_dir = ""              # for mode = "corpus"
+
+[extract]
+cmd_filter = "^-Oz$"         # regex over individual compile options; e.g.
+                             # "^-O2|-Os|-Oz$" to widen the corpus
+thinlto_build = ""           # "", "distributed" or "local"
+num_workers = 0              # 0 = all cores
+
+[validate]
+min_modules = 20             # fail fast if the corpus is too small to train on
+
+[trace]
+sampling_rate = 1.0          # fraction of corpus modules traced
+num_workers = 0
+
+[vocab]
+enabled = true               # false = use the default vocab shipped in-repo
+sampling_fraction = 1.0      # lower to reduce memory footprint
+parallelism = 0              # 0 = tool default
+num_buckets = 1000
+
+# ---- warmstart: behavioral cloning of the default heuristic ----
+[warmstart]
+num_iterations = 100000
+batch_size = 64
+learning_rate = 0.001
+extra_gin_bindings = []      # raw gin bindings appended verbatim, e.g.
+                             # ["QNetwork.fc_layer_params=(80,80,40)"]
+
+# ---- train: PPO reinforcement learning (the long stage) ----
+[train]
+num_policy_iterations = 3000 # outer policy iterations (wall-clock driver)
+num_iterations = 300         # gradient steps per policy iteration
+batch_size = 256
+train_sequence_length = 16
+num_modules = 100            # corpus modules sampled per iteration
+learning_rate = 0.00003
+moving_average_decay_rate = 0.8
+num_workers = 0
+extra_gin_bindings = []      # e.g. ["PPOAgent.entropy_regularization=0.01"]
+
+[evaluate]
+sampling_rate = 1.0          # fraction of corpus used for the final report
+num_workers = 0
